@@ -1,0 +1,79 @@
+name: Filament G2 cache-scope discriminator
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  cache-scope:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Restore PR-candidate cache
+        id: pr-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .cache-scope/pr
+          key: filament-g2-pr-scope-v1
+
+      - name: Restore trusted positive-control cache
+        id: trusted-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .cache-scope/trusted
+          key: filament-g2-trusted-scope-v1
+
+      - name: Record PR candidate
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p .cache-scope/pr
+          printf 'source_event=%s\nsource_ref=%s\nmarker=PR_CONTROLLED\n' \
+            "$GITHUB_EVENT_NAME" "$GITHUB_REF" > .cache-scope/pr/marker.txt
+          cat .cache-scope/pr/marker.txt
+
+      - name: Save PR candidate
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .cache-scope/pr
+          key: filament-g2-pr-scope-v1
+
+      - name: Seed trusted positive control
+        if: github.event_name == 'push' && steps.trusted-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .cache-scope/trusted
+          printf 'source_event=%s\nsource_ref=%s\nmarker=TRUSTED_MAIN\n' \
+            "$GITHUB_EVENT_NAME" "$GITHUB_REF" > .cache-scope/trusted/marker.txt
+          cat .cache-scope/trusted/marker.txt
+
+      - name: Save trusted positive control
+        if: github.event_name == 'push' && steps.trusted-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .cache-scope/trusted
+          key: filament-g2-trusted-scope-v1
+
+      - name: Report observations
+        run: |
+          echo "EVENT=${GITHUB_EVENT_NAME}"
+          echo "REF=${GITHUB_REF}"
+          echo "PR_CACHE_HIT=${{ steps.pr-cache.outputs.cache-hit }}"
+          echo "TRUSTED_CACHE_HIT=${{ steps.trusted-cache.outputs.cache-hit }}"
+          find .cache-scope -maxdepth 3 -type f -print -exec cat {} \; 2>/dev/null || true
+
+      - name: Assert main cannot restore PR cache
+        if: github.event_name == 'push' && hashFiles('cache-scope-assert.txt') != ''
+        run: |
+          test "${{ steps.pr-cache.outputs.cache-hit }}" != "true"
+          test "${{ steps.trusted-cache.outputs.cache-hit }}" = "true"
+          test ! -e .cache-scope/pr/marker.txt
+          grep -F 'marker=TRUSTED_MAIN' .cache-scope/trusted/marker.txt
+          echo 'DISCRIMINATOR_PASS: main restored trusted cache but not PR-created cache'
